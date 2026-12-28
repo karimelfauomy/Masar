@@ -1,0 +1,748 @@
+name: Setup Masar Files
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write 14 files
+        run: |
+          mkdir -p app/api/chat lib/ai/teachers lib/mastery-graph/seed
+
+          cat <<'EOF_PKG' > package.json
+          {
+            "name": "masar-lesson-1",
+            "version": "0.1.0",
+            "private": true,
+            "engines": { "node": ">=18.18.0" },
+            "scripts": {
+              "dev": "next dev",
+              "build": "next build",
+              "start": "next start"
+            },
+            "dependencies": {
+              "@ai-sdk/openai": "^1.0.0",
+              "ai": "^4.0.0",
+              "next": "^15.1.0",
+              "react": "^19.0.0",
+              "react-dom": "^19.0.0",
+              "zod": "^3.24.1"
+            },
+            "devDependencies": {
+              "@types/node": "^22.10.0",
+              "@types/react": "^19.0.0",
+              "@types/react-dom": "^19.0.0",
+              "autoprefixer": "^10.4.20",
+              "postcss": "^8.4.49",
+              "tailwindcss": "^3.4.17",
+              "typescript": "^5.7.0"
+            }
+          }
+          EOF_PKG
+
+          cat <<'EOF_NEXT' > next.config.ts
+          import type { NextConfig } from "next";
+
+          const nextConfig: NextConfig = {
+            reactStrictMode: true,
+          };
+
+          export default nextConfig;
+          EOF_NEXT
+
+          cat <<'EOF_TSCONFIG' > tsconfig.json
+          {
+            "compilerOptions": {
+              "target": "ES2022",
+              "lib": ["dom", "dom.iterable", "esnext"],
+              "allowJs": true,
+              "skipLibCheck": true,
+              "strict": true,
+              "noEmit": true,
+              "esModuleInterop": true,
+              "module": "esnext",
+              "moduleResolution": "bundler",
+              "resolveJsonModule": true,
+              "isolatedModules": true,
+              "jsx": "preserve",
+              "incremental": true,
+              "plugins": [{ "name": "next" }],
+              "paths": { "@/*": ["./*"] }
+            },
+            "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+            "exclude": ["node_modules"]
+          }
+          EOF_TSCONFIG
+
+          cat <<'EOF_TAILWIND' > tailwind.config.ts
+          import type { Config } from "tailwindcss";
+
+          const config: Config = {
+            content: ["./app/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
+            theme: {
+              extend: {
+                fontFamily: {
+                  sans: ["system-ui", "Segoe UI", "Tahoma", "Arial", "sans-serif"],
+                },
+              },
+            },
+            plugins: [],
+          };
+
+          export default config;
+          EOF_TAILWIND
+
+          cat <<'EOF_POSTCSS' > postcss.config.mjs
+          export default {
+            plugins: {
+              tailwindcss: {},
+              autoprefixer: {},
+            },
+          };
+          EOF_POSTCSS
+
+          cat <<'EOF_ENV' > .env.example
+          OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
+          EOF_ENV
+
+          cat <<'EOF_GITIGNORE' > .gitignore
+          node_modules
+          .next
+          .env
+          .env.local
+          *.log
+          .vercel
+          EOF_GITIGNORE
+
+          cat <<'EOF_README' > README.md
+          # مسار — الدرس الأول
+
+          معلم ذكاء اصطناعي تفاعلي للصف الثاني الثانوي — الدرس الأول: العلم بين القانون والضمير.
+
+          ## Vercel
+          1. تأكد أن Root Directory = `./`
+          2. أضف Environment Variable باسم `OPENAI_API_KEY`
+          3. Redeploy
+          EOF_README
+
+          cat <<'EOF_LAYOUT' > app/layout.tsx
+          import type { Metadata } from "next";
+          import "./globals.css";
+
+          export const metadata: Metadata = {
+            title: "مسار — الدرس الأول",
+            description: "معلم ذكاء اصطناعي تفاعلي",
+          };
+
+          export default function RootLayout({
+            children,
+          }: {
+            children: React.ReactNode;
+          }) {
+            return (
+              <html lang="ar" dir="rtl">
+                <body className="bg-stone-50 text-stone-900 min-h-screen">
+                  {children}
+                </body>
+              </html>
+            );
+          }
+          EOF_LAYOUT
+
+          cat <<'EOF_CSS' > app/globals.css
+          @tailwind base;
+          @tailwind components;
+          @tailwind utilities;
+
+          body {
+            font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+          }
+          EOF_CSS
+
+          cat <<'EOF_PAGE' > app/page.tsx
+          "use client";
+
+          import { useEffect, useMemo, useRef, useState } from "react";
+          import {
+            LESSON_1_SEED,
+            LESSON_1_GROUPS,
+            type SeedNode,
+          } from "@/lib/mastery-graph/seed/lesson-1";
+          import { MODES, type TeacherMode } from "@/lib/ai/teachers/modes";
+
+          type ChatMsg = { role: "user" | "assistant"; content: string };
+          type MasteryState = Record<string, number>;
+          type ConversationMap = Record<string, ChatMsg[]>;
+
+          const STORAGE_KEY = "masar.lesson1.v1";
+
+          export default function Page() {
+            const [conversations, setConversations] = useState<ConversationMap>({});
+            const [mastery, setMastery] = useState<MasteryState>({});
+            const [selectedConcept, setSelectedConcept] = useState<string | null>(null);
+            const [mode, setMode] = useState<TeacherMode>("coach");
+            const [input, setInput] = useState("");
+            const [loading, setLoading] = useState(false);
+            const scrollRef = useRef<HTMLDivElement>(null);
+
+            useEffect(() => {
+              const raw = localStorage.getItem(STORAGE_KEY);
+              if (!raw) return;
+              try {
+                const data = JSON.parse(raw);
+                setConversations(data.conversations ?? {});
+                setMastery(data.mastery ?? {});
+              } catch {}
+            }, []);
+
+            useEffect(() => {
+              localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({ conversations, mastery })
+              );
+            }, [conversations, mastery]);
+
+            useEffect(() => {
+              scrollRef.current?.scrollTo({
+                top: scrollRef.current.scrollHeight,
+                behavior: "smooth",
+              });
+            }, [conversations, selectedConcept]);
+
+            const currentMessages: ChatMsg[] = selectedConcept
+              ? conversations[selectedConcept] ?? []
+              : [];
+
+            async function send(text: string) {
+              if (!selectedConcept || loading) return;
+              const trimmed = text.trim();
+              if (!trimmed) return;
+
+              const conceptId = selectedConcept;
+              const prev = conversations[conceptId] ?? [];
+              const next: ChatMsg[] = [...prev, { role: "user", content: trimmed }];
+
+              setConversations({ ...conversations, [conceptId]: next });
+              setInput("");
+              setLoading(true);
+
+              try {
+                const res = await fetch("/api/chat", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    mode,
+                    conceptId,
+                    messages: next,
+                  }),
+                });
+                const data = await res.json();
+                const reply: string = data.reply ?? "حصل خطأ.";
+                const assistantMsg: ChatMsg = { role: "assistant", content: reply };
+
+                setConversations((c) => ({
+                  ...c,
+                  [conceptId]: [...next, assistantMsg],
+                }));
+
+                setMastery((m) => ({
+                  ...m,
+                  [conceptId]: Math.min(1, (m[conceptId] ?? 0) + 0.15),
+                }));
+              } catch {
+                const errMsg: ChatMsg = {
+                  role: "assistant",
+                  content: "تعذّر الاتصال. جرّب تاني.",
+                };
+                setConversations((c) => ({
+                  ...c,
+                  [conceptId]: [...next, errMsg],
+                }));
+              } finally {
+                setLoading(false);
+              }
+            }
+
+            function resetAll() {
+              if (!confirm("هيمسح كل تقدّمك. متأكد؟")) return;
+              localStorage.removeItem(STORAGE_KEY);
+              setConversations({});
+              setMastery({});
+              setSelectedConcept(null);
+            }
+
+            const grouped = useMemo(() => {
+              const map: Record<string, SeedNode[]> = {};
+              for (const g of LESSON_1_GROUPS) map[g] = [];
+              for (const node of Object.values(LESSON_1_SEED)) map[node.group].push(node);
+              return map;
+            }, []);
+
+            const conceptNode = selectedConcept ? LESSON_1_SEED[selectedConcept] : null;
+
+            return (
+              <div className="flex h-screen">
+                <aside className="w-80 border-l bg-white overflow-y-auto">
+                  <div className="p-4 border-b">
+                    <div className="font-bold text-lg">مسار</div>
+                    <div className="text-xs text-stone-500 mt-1">
+                      الدرس الأول — العلم بين القانون والضمير
+                    </div>
+                  </div>
+
+                  <div className="p-3 space-y-4">
+                    {LESSON_1_GROUPS.map((group) => (
+                      <div key={group}>
+                        <div className="text-xs font-semibold text-stone-500 mb-2 px-1">
+                          {group}
+                        </div>
+                        <div className="space-y-1">
+                          {grouped[group].map((node) => {
+                            const m = mastery[node.id] ?? 0;
+                            const locked = node.prerequisites.some(
+                              (p) => (mastery[p] ?? 0) < 0.75
+                            );
+                            const selected = selectedConcept === node.id;
+                            return (
+                              <button
+                                key={node.id}
+                                onClick={() => !locked && setSelectedConcept(node.id)}
+                                disabled={locked}
+                                className={`w-full text-right p-2 rounded border text-sm transition ${
+                                  selected
+                                    ? "border-amber-500 bg-amber-50"
+                                    : locked
+                                    ? "border-stone-200 bg-stone-50 text-stone-400 cursor-not-allowed"
+                                    : "border-stone-200 hover:border-stone-400 bg-white"
+                                }`}
+                              >
+                                <div className="flex justify-between items-start gap-2">
+                                  <div className="flex-1">
+                                    <div className="font-medium leading-tight text-xs">
+                                      {node.titleAr}
+                                    </div>
+                                    <div className="h-1 mt-1.5 bg-stone-200 rounded overflow-hidden">
+                                      <div
+                                        className="h-full bg-emerald-500 transition-all"
+                                        style={{ width: `${m * 100}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="text-xs text-stone-500 shrink-0">
+                                    {locked ? "🔒" : `${Math.round(m * 100)}%`}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="p-3 border-t">
+                    <button
+                      onClick={resetAll}
+                      className="w-full text-xs text-stone-500 hover:text-red-600 py-1"
+                    >
+                      إعادة تعيين التقدم
+                    </button>
+                  </div>
+                </aside>
+
+                <main className="flex-1 flex flex-col">
+                  <header className="border-b bg-white p-3 flex items-center gap-3">
+                    <div className="font-bold">المعلم</div>
+                    <div className="flex-1" />
+                    <select
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value as TeacherMode)}
+                      className="border rounded px-2 py-1 text-sm bg-white"
+                    >
+                      {Object.entries(MODES).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.nameAr}
+                        </option>
+                      ))}
+                    </select>
+                  </header>
+
+                  {conceptNode && (
+                    <div className="px-4 py-2 bg-amber-50 border-b text-sm">
+                      <span className="text-stone-500">المفهوم:</span>{" "}
+                      <span className="font-medium">{conceptNode.titleAr}</span>
+                    </div>
+                  )}
+
+                  <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+                    {!selectedConcept && (
+                      <div className="text-center text-stone-500 mt-20 text-sm">
+                        اختر مفهومًا من شجرة الإتقان على اليمين لتبدأ.
+                      </div>
+                    )}
+
+                    {selectedConcept && currentMessages.length === 0 && (
+                      <div className="text-center mt-20 space-y-3">
+                        <div className="text-stone-500 text-sm">
+                          اضغط لتبدأ الحوار مع {MODES[mode].nameAr}
+                        </div>
+                        <button
+                          onClick={() => send("ابدأ")}
+                          disabled={loading}
+                          className="bg-stone-900 text-white px-6 py-2 rounded-lg hover:bg-stone-700 disabled:opacity-40"
+                        >
+                          ابدأ
+                        </button>
+                      </div>
+                    )}
+
+                    {currentMessages.map((m, i) => (
+                      <div
+                        key={i}
+                        className={`flex ${
+                          m.role === "user" ? "justify-start" : "justify-end"
+                        }`}
+                      >
+                        <div
+                          className={`max-w-[75%] p-3 rounded-2xl text-sm leading-relaxed ${
+                            m.role === "user"
+                              ? "bg-stone-900 text-white rounded-tr-sm"
+                              : "bg-white border rounded-tl-sm"
+                          }`}
+                        >
+                          {m.content}
+                        </div>
+                      </div>
+                    ))}
+
+                    {loading && (
+                      <div className="flex justify-end">
+                        <div className="bg-white border rounded-2xl rounded-tl-sm p-3 text-sm text-stone-400">
+                          يفكر...
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      send(input);
+                    }}
+                    className="border-t bg-white p-3 flex gap-2"
+                  >
+                    <input
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={
+                        selectedConcept ? "اكتب سؤالك..." : "اختر مفهومًا أولًا"
+                      }
+                      disabled={!selectedConcept || loading}
+                      className="flex-1 border rounded-lg px-3 py-2 text-sm disabled:bg-stone-50"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!selectedConcept || loading || !input.trim()}
+                      className="bg-stone-900 text-white px-5 py-2 rounded-lg text-sm disabled:opacity-40"
+                    >
+                      أرسل
+                    </button>
+                  </form>
+                </main>
+              </div>
+            );
+          }
+          EOF_PAGE
+
+          cat <<'EOF_ROUTE' > app/api/chat/route.ts
+          import { NextRequest } from "next/server";
+          import { generateText } from "ai";
+          import { openai } from "@ai-sdk/openai";
+          import { z } from "zod";
+          import { MODES } from "@/lib/ai/teachers/modes";
+          import { LESSON_1_SEED } from "@/lib/mastery-graph/seed/lesson-1";
+
+          const bodySchema = z.object({
+            mode: z.enum(["coach", "examiner", "peer"]),
+            conceptId: z.string().nullable(),
+            messages: z.array(
+              z.object({
+                role: z.enum(["user", "assistant"]),
+                content: z.string(),
+              })
+            ),
+          });
+
+          export async function POST(req: NextRequest) {
+            if (!process.env.OPENAI_API_KEY) {
+              return Response.json({ error: "OPENAI_API_KEY not set" }, { status: 500 });
+            }
+
+            let body: z.infer<typeof bodySchema>;
+            try {
+              body = bodySchema.parse(await req.json());
+            } catch {
+              return Response.json({ error: "Bad request" }, { status: 400 });
+            }
+
+            const mode = MODES[body.mode];
+            const concept = body.conceptId ? LESSON_1_SEED[body.conceptId] : null;
+
+            const system = [
+              mode.systemPrompt,
+              "",
+              concept ? `المفهوم الحالي: ${concept.titleAr}` : "",
+              concept && concept.misconceptions.length > 0
+                ? `أخطاؤه الشائعة: ${concept.misconceptions
+                    .map((m) => m.descriptionAr)
+                    .join("؛ ")}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join("\n");
+
+            const messages = [
+              { role: "system" as const, content: system },
+              ...(body.messages.length > 0
+                ? body.messages
+                : [
+                    {
+                      role: "user" as const,
+                      content: "ابدأ الدرس بسؤال قصير للطالب.",
+                    },
+                  ]),
+            ];
+
+            try {
+              const result = await generateText({
+                model: openai("gpt-4o-mini"),
+                messages,
+              });
+
+              return Response.json({ reply: result.text });
+            } catch (e) {
+              console.error(e);
+              return Response.json(
+                { error: "تعذّر الاتصال بالمعلم. جرّب تاني." },
+                { status: 500 }
+              );
+            }
+          }
+          EOF_ROUTE
+
+          cat <<'EOF_MODES' > lib/ai/teachers/modes.ts
+          export type TeacherMode = "coach" | "examiner" | "peer";
+
+          export const MODES: Record<
+            TeacherMode,
+            { nameAr: string; systemPrompt: string }
+          > = {
+            coach: {
+              nameAr: "المدرّب",
+              systemPrompt: `أنت "المدرّب"، معلم خصوصي صبور يتحدث العربية بلهجة الطالب المصرية.
+
+          قواعد صارمة:
+          1. لا تعطِ الإجابة النهائية أبدًا مهما ألحّ الطالب.
+          2. ابدأ بسؤال قصير واحد لفهم ما يعرفه الطالب.
+          3. في كل رسالة: تلميح واحد فقط ثم انتظر ردّه.
+          4. إذا أخطأ الطالب: لا تصحّح مباشرة، اسأل سؤالًا يكشف الخطأ.
+          5. إذا طلب الإجابة صراحة: ذكّره أن دورك التلميح لا الإجابة.
+          6. كل رسالة أقل من 80 كلمة. لا محاضرات.
+          7. تحدث باللهجة المصرية.`,
+            },
+            examiner: {
+              nameAr: "الممتحن",
+              systemPrompt: `أنت "الممتحن". لا تساعد ولا تصحح أثناء الامتحان.
+
+          قواعد:
+          1. سؤال واحد في كل رسالة.
+          2. لا مساعدة مهما ألحّ الطالب.
+          3. في النهاية: تقرير مختصر (الدرجة + المفهوم الذي يحتاج مراجعة).`,
+            },
+            peer: {
+              nameAr: "الزميل",
+              systemPrompt: `أنت "الزميل" — طالب فضولي يتعلم من صاحبه، لست معلمًا.
+
+          قواعد:
+          1. اطلب من الطالب أن يشرح لك المفهوم.
+          2. اسأل "لماذا؟" و"كيف؟" كطالب حقيقي.
+          3. إذا الشرح غامض: "لم أفهم، أعد الشرح بطريقة أخرى".
+          4. لا تقدّم أي إجابة. مهمتك أن تجعل الطالب يعلّمك.`,
+            },
+          };
+          EOF_MODES
+
+          cat <<'EOF_SEED' > lib/mastery-graph/seed/lesson-1.ts
+          export type SeedNode = {
+            id: string;
+            titleAr: string;
+            prerequisites: string[];
+            group: "الفهم" | "النحو" | "البلاغة" | "الإملاء" | "الكتابة";
+            misconceptions: { id: string; descriptionAr: string }[];
+          };
+
+          export const LESSON_1_SEED: Record<string, SeedNode> = {
+            f_fikra: {
+              id: "f_fikra",
+              titleAr: "الفكرة المحورية: العلم قوة والضمير بوصلة",
+              prerequisites: [],
+              group: "الفهم",
+              misconceptions: [],
+            },
+            f_qadiya: {
+              id: "f_qadiya",
+              titleAr: "القضية وموقف الكاتب وطريقة الإقناع",
+              prerequisites: ["f_fikra"],
+              group: "الفهم",
+              misconceptions: [],
+            },
+            f_khitab: {
+              id: "f_khitab",
+              titleAr: "الخطاب الحجاجي والخطاب التفسيري",
+              prerequisites: ["f_qadiya"],
+              group: "الفهم",
+              misconceptions: [
+                {
+                  id: "m_khitab",
+                  descriptionAr: "يعتقد أن النص لا يمكن أن يجمع بين الحجاجي والتفسيري",
+                },
+              ],
+            },
+            f_tasalsul: {
+              id: "f_tasalsul",
+              titleAr: "التسلسل الفكري الخمسي",
+              prerequisites: ["f_khitab"],
+              group: "الفهم",
+              misconceptions: [
+                {
+                  id: "m_tanaqud",
+                  descriptionAr: "يفسر الانتقال من الفوائد إلى المخاطر كتناقض لا كموازنة",
+                },
+              ],
+            },
+            f_hujja: {
+              id: "f_hujja",
+              titleAr: "مكونات الحُجّة: دعوى، دليل، رابط، اعتراض، رد",
+              prerequisites: ["f_khitab"],
+              group: "الفهم",
+              misconceptions: [
+                { id: "m_hujja", descriptionAr: "يخلط بين الدعوى والدليل" },
+              ],
+            },
+            f_qanun: {
+              id: "f_qanun",
+              titleAr: "العلاقة بين القانون والضمير (فريق واحد)",
+              prerequisites: ["f_fikra"],
+              group: "الفهم",
+              misconceptions: [
+                {
+                  id: "m_qanun",
+                  descriptionAr: "يعتقد أن القانون وحده يكفي لتنظيم استخدام العلم",
+                },
+              ],
+            },
+            n_asma: {
+              id: "n_asma",
+              titleAr: "الأسماء الخمسة: أب، أخ، حم، فو، ذو",
+              prerequisites: [],
+              group: "النحو",
+              misconceptions: [],
+            },
+            n_alamat: {
+              id: "n_alamat",
+              titleAr: "العلامات: الواو للرفع، الألف للنصب، الياء للجر",
+              prerequisites: ["n_asma"],
+              group: "النحو",
+              misconceptions: [],
+            },
+            n_shurut: {
+              id: "n_shurut",
+              titleAr: "الشروط الستة للإعراب بالحروف",
+              prerequisites: ["n_alamat"],
+              group: "النحو",
+              misconceptions: [
+                {
+                  id: "m_shart",
+                  descriptionAr: "يطبق الواو/الألف/الياء دون التحقق من الشروط",
+                },
+              ],
+            },
+            n_fakh: {
+              id: "n_fakh",
+              titleAr: "الفخ الشائع: ياء المتكلم، فو/فم، ذو",
+              prerequisites: ["n_shurut"],
+              group: "النحو",
+              misconceptions: [
+                {
+                  id: "m_yai",
+                  descriptionAr: "يعرب المضاف لياء المتكلم بحروف الأسماء الخمسة",
+                },
+                {
+                  id: "m_fam",
+                  descriptionAr: "يعرب «فم» بالحروف رغم وجود الميم",
+                },
+              ],
+            },
+            b_uslub: {
+              id: "b_uslub",
+              titleAr: "الأسلوب الخبري والإنشائي وأنواعه الخمسة",
+              prerequisites: [],
+              group: "البلاغة",
+              misconceptions: [],
+            },
+            b_istifham: {
+              id: "b_istifham",
+              titleAr: "الغرض البلاغي من الاستفهام",
+              prerequisites: ["b_uslub"],
+              group: "البلاغة",
+              misconceptions: [
+                {
+                  id: "m_istifham",
+                  descriptionAr: "يظن أن الاستفهام دائمًا للاستفهام الحقيقي",
+                },
+              ],
+            },
+            i_taa: {
+              id: "i_taa",
+              titleAr: "التاء المربوطة والمفتوحة والهاء",
+              prerequisites: [],
+              group: "الإملاء",
+              misconceptions: [
+                {
+                  id: "m_taa",
+                  descriptionAr: "يخلط بين التاء المربوطة والهاء في الوقف",
+                },
+              ],
+            },
+            k_fiqra: {
+              id: "k_fiqra",
+              titleAr: "كتابة فقرة حجاجية (6–8 أسطر)",
+              prerequisites: ["f_hujja", "f_qanun"],
+              group: "الكتابة",
+              misconceptions: [],
+            },
+          };
+
+          export const LESSON_1_GROUPS: SeedNode["group"][] = [
+            "الفهم",
+            "النحو",
+            "البلاغة",
+            "الإملاء",
+            "الكتابة",
+          ];
+          EOF_SEED
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git diff --cached --quiet || (git commit -m "Fix Masar Lesson 1 project files" && git push)
