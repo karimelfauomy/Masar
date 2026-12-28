@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أداة مسار — رفع 14 ملف إلى GitHub</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  body{font-family:system-ui,sans-serif;background:#fafaf9;color:#1c1917;padding:16px;max-width:600px;margin:auto}
+  h1{font-size:20px} h2{font-size:16px;margin-top:24px}
+  input,button{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #ccc;box-sizing:border-box;font-size:14px}
+  button{background:#1c1917;color:#fff;border:none;cursor:pointer}
+  button.sec{background:#0d9488}
+  .hint{font-size:12px;color:#57534e;line-height:1.6}
+  pre{background:#1c1917;color:#e7e5e4;padding:10px;border-radius:8px;font-size:12px;overflow:auto;direction:ltr;text-align:left;max-height:200px}
+</style>
+</head>
+<body>
+<h1>أداة مسار — 14 ملف</h1>
+<p class="hint">اختر إحدى الطريقتين: تحميل ZIP، أو الرفع المباشر إلى GitHub (الأفضل للموبايل).</p>
+
+<h2>١. تحميل ZIP جاهز</h2>
+<button class="sec" onclick="downloadZip()">تحميل masar-lesson-1.zip</button>
+
+<h2>٢. رفع مباشر إلى GitHub</h2>
+<p class="hint">أنشئ Fine-grained Token من GitHub (Settings → Developer settings → Fine-grained tokens) بصلاحية <b>Contents: Read and write</b> على المستودع فقط.</p>
+<input id="owner" placeholder="اسم المستخدم على GitHub (Owner)" />
+<input id="repo" placeholder="اسم المستودع (مثال: masar)" />
+<input id="branch" placeholder="الفرع (الافتراضي: main)" value="main" />
+<input id="token" type="password" placeholder="github_pat_..." />
+<button onclick="pushToGithub()">رفع الـ 14 ملفًا إلى GitHub</button>
+<pre id="log">جاهز...</pre>
+
+<!-- ================= 14 FILES ================= -->
+
+<script type="text/plain" data-path="package.json">
+{
+  "name": "masar-lesson-1",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^1.0.0",
+    "ai": "^4.0.0",
+    "next": "15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.0"
+  }
+}
+</script>
+
+<script type="text/plain" data-path="next.config.ts">
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+};
+
+export default nextConfig;
+</script>
+
+<script type="text/plain" data-path="tsconfig.json">
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
+</script>
+
+<script type="text/plain" data-path="tailwind.config.ts">
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  content: ["./app/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ["var(--font-cairo)", "system-ui"],
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;
+</script>
+
+<script type="text/plain" data-path="postcss.config.mjs">
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+};
+</script>
+
+<script type="text/plain" data-path=".env.example">
+OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
+</script>
+
+<script type="text/plain" data-path=".gitignore">
+node_modules
+.next
+.env
+.env.local
+*.log
+</script>
+
+<script type="text/plain" data-path="README.md">
+# مسار — الدرس الأول
+
+معلم ذكاء اصطناعي تفاعلي للصف الثاني الثانوي — الدرس الأول: العلم بين القانون والضمير.
+
+## التشغيل المحلي
+
+```bash
+npm install
+cp .env.example .env.local
+# ضع مفتاح OPENAI_API_KEY في .env.local
+npm run dev
